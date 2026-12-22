@@ -5,8 +5,10 @@
 #
 # Tags look like v0.59.1+20250208-av.1. vitetris needs no libraries (it
 # writes ANSI sequences itself), so asciiverse/build.sh builds it with
-# upstream's committed config: static in Alpine for Linux, per
-# architecture on macOS. No Windows build (see PATCHES.md).
+# upstream's committed config: static in Alpine for Linux, both macOS
+# architectures on the Intel runner (-arch); Windows x64 and ARM64 with
+# upstream's own Windows console port, built in MSYS2 with clang
+# (vitetris-<target>.zip).
 
 name: release
 
@@ -64,7 +66,9 @@ jobs:
         include:
           - { target: x86_64-apple-darwin, arch: x86_64 }
           - { target: aarch64-apple-darwin, arch: arm64 }
-    runs-on: macos-15
+    # Intel runner for both: the arm64 ones were often not available,
+    # and -arch builds either architecture there
+    runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -88,8 +92,52 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, runner: windows-2025, sys: UCRT64, pkg: mingw-w64-ucrt-x86_64 }
+          - { target: aarch64-pc-windows-gnu, runner: windows-11-arm, sys: CLANGARM64, pkg: mingw-w64-clang-aarch64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.sys }}
+          update: false
+          install: git make patch zip ${{ matrix.pkg }}-clang
+
+      - name: Build
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          sh asciiverse/build.sh
+          objdump -p out/vitetris.exe | sed -n "s/^[[:space:]]*DLL Name: /  /p"
+
+      - name: Package
+        run: |
+          mkdir -p stage dist
+          cp out/vitetris.exe licence.txt README PATCHES.md stage/
+          (cd stage && zip -q -r "../dist/$ID-${{ matrix.target }}.zip" .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

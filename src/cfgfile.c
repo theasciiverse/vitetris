@@ -8,6 +8,9 @@
 #include <sys/types.h>
 #include <pwd.h>
 #endif
+#ifdef WIN32
+#include <stdlib.h>	/* Asciiverse: getenv */
+#endif
 #include "cfgfile.h"
 #include "options.h"
 #include "hiscore.h"
@@ -16,7 +19,7 @@
 #include "input/joystick.h"
 #include "draw/draw.h"
 
-char cfgfilename[80] = CONFIG_FILENAME;
+char cfgfilename[260] = CONFIG_FILENAME;	/* Asciiverse: was 80 */
 
 static const char input_keynames[12][6] = {
 	"left", "right", "up", "down", "a", "b", "start",
@@ -38,7 +41,18 @@ void setcfgfilename(const char *argv0)
 		strcat(cfgfilename, "/"CONFIG_FILENAME);
 	}
 #else
-	int n = strlen(argv0);
+	int n;
+#ifdef WIN32
+	/* Asciiverse: in %APPDATA%, not beside the program (av replaces the
+	   install folder on updates) */
+	const char *s = getenv("APPDATA");
+	if (s && strlen(s)+1+strlen(CONFIG_FILENAME) < sizeof cfgfilename) {
+		strcpy(cfgfilename, s);
+		strcat(cfgfilename, "\\"CONFIG_FILENAME);
+		return;
+	}
+#endif
+	n = strlen(argv0);
 	do n--;
 	while (n>=0 && argv0[n] !='\\' && argv0[n] !='/');
 	if (n>=0 && n+strlen(CONFIG_FILENAME) < 79) {

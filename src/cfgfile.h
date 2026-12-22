@@ -1,4 +1,4 @@
-extern char cfgfilename[80];
+extern char cfgfilename[260];	/* Asciiverse: Windows paths (was 80) */
 
 void setcfgfilename(const char *argv0);
 

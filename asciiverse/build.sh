@@ -10,6 +10,18 @@
 #   here:   sh asciiverse/build.sh                 (to try things)
 set -eu
 cd "$(dirname "$0")/.."
+if [ -n "${MSYSTEM:-}" ]; then
+  # Windows (MSYS2): upstream's own Windows console port (conio input,
+  # console output, Winsock), chosen by its configure when MINGDIR names
+  # the MinGW prefix; that rewrites config.mk and src/config.h for win32
+  MINGDIR=$MINGW_PREFIX CC="${CC:-cc}" ./configure >/dev/null
+  make clean >/dev/null 2>&1 || true
+  make CC="${CC:-cc}" LDFLAGS=-static PROGNAME=vitetris.exe >/dev/null
+  strip vitetris.exe
+  rm -rf out && mkdir out
+  mv vitetris.exe out/vitetris.exe
+  exit 0
+fi
 lflags=
 if [ -f /etc/alpine-release ]; then
   apk add --no-cache build-base >/dev/null
